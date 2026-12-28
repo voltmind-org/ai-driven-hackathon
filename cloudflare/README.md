@@ -2,7 +2,7 @@
 
 https://ai-hackathon.vm-lab.net/ で公開している内容です。サイトを直すときは、このフォルダのファイルを編集してください。
 
-- `public/`：公開するページ（TOPは `index.html`）
+- `public/`：公開するページ（TOPは `index.html`、申込の完了ページは `thanks.html`）
 - `functions/api/contact.js`：申込フォームの処理
 
 リポジトリ直下のHTMLはGitHub Pages用の古い版です。Cloudflareには出さないでください。
