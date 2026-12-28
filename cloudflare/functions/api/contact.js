@@ -16,7 +16,6 @@ const CONTACT_EMAIL = 'hackathon@voltmind.jp'; // 申込者に案内する問い
 const MAX_BODY = 32 * 1024;
 const TYPES = ['法人として参加', '個人として参加'];
 const NUMS = ['1名', '2名', '3名', '4名', '5名以上'];
-const PLACES = ['東京', '大阪', 'どちらでも可'];
 const EXPS = ['開発は未経験', '開発経験あり（AIは未経験）', 'AIを使った開発の経験あり'];
 // Reply-To に使うので、記号（< > , " など）や全角を含むものは通さない
 const EMAIL_RE = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
@@ -76,7 +75,7 @@ function validate(form) {
   const d = {
     type: str(form, 'f-type'), org: str(form, 'f-org'), name: str(form, 'f-name'),
     mail: str(form, 'f-mail'), tel: str(form, 'f-tel'), num: str(form, 'f-num'),
-    place: str(form, 'f-place'), exp: str(form, 'f-exp'), msg: str(form, 'f-msg'),
+    exp: str(form, 'f-exp'), msg: str(form, 'f-msg'),
   };
   const bad = [];
   if (!TYPES.includes(d.type)) bad.push('f-type');
@@ -85,7 +84,6 @@ function validate(form) {
   if (d.mail.length > 254 || !EMAIL_RE.test(d.mail)) bad.push('f-mail');
   if (d.tel && (d.tel.length > 30 || !TEL_RE.test(d.tel))) bad.push('f-tel');
   if (!NUMS.includes(d.num)) bad.push('f-num');
-  if (!PLACES.includes(d.place)) bad.push('f-place');
   if (d.exp && !EXPS.includes(d.exp)) bad.push('f-exp');
   if (d.msg.length > 2000) bad.push('f-msg');
   if (str(form, 'f-agree') !== '1') bad.push('f-agree');
@@ -117,7 +115,6 @@ async function sendMail(env, d) {
     `メール: ${d.mail}`,
     `電話番号: ${oneLine(d.tel) || '（未入力）'}`,
     `参加予定人数: ${d.num}`,
-    `希望会場: ${d.place}`,
     `開発のご経験: ${d.exp || '（未選択）'}`,
     '',
     '取り組みたいテーマ・ご質問:',
@@ -155,7 +152,6 @@ async function sendAutoReply(env, d) {
     `メールアドレス：${d.mail}`,
     `電話番号：${oneLine(d.tel) || '（未入力）'}`,
     `参加予定人数：${d.num}`,
-    `希望会場：${d.place}`,
     `開発のご経験：${d.exp || '（未選択）'}`,
     '取り組みたいテーマ・ご質問：',
     d.msg || '（なし）',
