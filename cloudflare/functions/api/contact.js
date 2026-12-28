@@ -1,6 +1,8 @@
 // 申込フォームのAPI（Cloudflare Pages Functions）: POST /api/contact
 // Turnstile で確認し、入力を検証して、Resend で受信用アドレスへメールを送る。
-// 申込者への自動返信・Slack通知・DB保存はしない（送信に失敗したら画面にエラーを出す）。
+// 受信用アドレスへの送信に失敗したら画面にエラーを出す。成功したら、申込者へ自動返信を送る。
+// 自動返信だけが失敗しても申込は受け付けたままにする（ログに残す）。Slack通知・DB保存はしない。
+// 開催日時・場所などを変えるときは、public/ のページと下の sendAutoReply の本文を一緒に直す。
 //
 // Cloudflare に登録する値（コードには書かない）
 //   TURNSTILE_SECRET  必須・シークレット
@@ -10,6 +12,7 @@
 
 const DEFAULT_NOTIFY_EMAIL = 'hackathon@voltmind.jp';
 const DEFAULT_MAIL_FROM = 'AI駆動開発ハッカソン <hackathon@voltmind.jp>';
+const CONTACT_EMAIL = 'hackathon@voltmind.jp'; // 申込者に案内する問い合わせ先
 const MAX_BODY = 32 * 1024;
 const TYPES = ['法人として参加', '個人として参加'];
 const NUMS = ['1名', '2名', '3名', '4名', '5名以上'];
@@ -25,7 +28,7 @@ const json = (body, status = 200) =>
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   });
 
-export const onRequestPost = async ({ request, env }) => {
+export const onRequestPost = async ({ request, env, waitUntil }) => {
   try {
     if (Number(request.headers.get('content-length') || 0) > MAX_BODY) {
       return json({ ok: false, error: 'too_large' }, 413);
@@ -52,6 +55,7 @@ export const onRequestPost = async ({ request, env }) => {
     }
 
     await sendMail(env, data);
+    waitUntil(sendAutoReply(env, data).catch((e) => console.error('contact auto-reply error', e)));
     return json({ ok: true });
   } catch (e) {
     console.error('contact error', e);
@@ -121,16 +125,63 @@ async function sendMail(env, d) {
     '',
     `受付日時: ${new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })} (JST)`,
   ].join('\n');
+  await resend(env, {
+    to,
+    reply_to: d.mail,
+    subject: `【ハッカソン申込】${oneLine(d.org, 60) ? oneLine(d.org, 60) + ' ' : ''}${oneLine(d.name, 60)}`,
+    text,
+  });
+}
+
+async function sendAutoReply(env, d) {
+  const text = [
+    `${oneLine(d.name)} 様`,
+    '',
+    'AI駆動開発ハッカソンにお申し込みいただき、ありがとうございます。',
+    '以下の内容でお申し込みを受け付けました。',
+    '',
+    '※ この時点では、参加は確定していません。',
+    '',
+    '■ 開催概要',
+    '日時：2027年1月16日（土）13:00〜17:00',
+    '場所：東京 恵比寿（詳細の場所は決まり次第、メールでお伝えします）',
+    '参加費：無料',
+    '持参物：ご自身のPC',
+    '',
+    '■ お申し込み内容',
+    `参加区分：${d.type}`,
+    `会社名・団体名：${oneLine(d.org) || '（未入力）'}`,
+    `お名前：${oneLine(d.name)}`,
+    `メールアドレス：${d.mail}`,
+    `電話番号：${oneLine(d.tel) || '（未入力）'}`,
+    `参加予定人数：${d.num}`,
+    `希望会場：${d.place}`,
+    `開発のご経験：${d.exp || '（未選択）'}`,
+    '取り組みたいテーマ・ご質問：',
+    d.msg || '（なし）',
+    '',
+    '■ お問い合わせ',
+    `内容の変更やご質問は、このメールへの返信か、${CONTACT_EMAIL} までご連絡ください。`,
+    'お心当たりのない場合も、お手数ですが同じ宛先へお知らせください。',
+    '',
+    '--',
+    'AI駆動開発ハッカソン',
+    '主催：株式会社VOLTMIND・クマイ総研',
+    'https://ai-hackathon.vm-lab.net/',
+  ].join('\n');
+  await resend(env, {
+    to: [d.mail],
+    reply_to: CONTACT_EMAIL,
+    subject: '【AI駆動開発ハッカソン】お申し込みを受け付けました',
+    text,
+  });
+}
+
+async function resend(env, mail) {
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-    body: JSON.stringify({
-      from: env.MAIL_FROM || DEFAULT_MAIL_FROM,
-      to,
-      reply_to: d.mail,
-      subject: `【ハッカソン申込】${oneLine(d.org, 60) ? oneLine(d.org, 60) + ' ' : ''}${oneLine(d.name, 60)}`,
-      text,
-    }),
+    body: JSON.stringify({ from: env.MAIL_FROM || DEFAULT_MAIL_FROM, ...mail }),
   });
   if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 200)}`);
 }
